@@ -45,6 +45,7 @@ def create_preferences_table(conn):
         )
     """)
 
+    # Create an index to support faster searches by user ID.
     conn.execute("""
         CREATE UNIQUE INDEX IF NOT EXISTS idx_preferences_user
         ON user_preferences(user_id)
@@ -128,6 +129,7 @@ def create_security_logs_table(conn):
 
 def create_indexes(conn):
     """Improve the performance of frequently used database queries."""
+    # Index user ID and security log fields to speed up lookups.
     indexes = [
         "CREATE INDEX IF NOT EXISTS idx_consent_user ON consent_records(user_id)",
         "CREATE INDEX IF NOT EXISTS idx_bookmarks_user ON bookmarks(user_id)",
@@ -137,11 +139,13 @@ def create_indexes(conn):
         "CREATE INDEX IF NOT EXISTS idx_security_username ON security_logs(username)",
         "CREATE INDEX IF NOT EXISTS idx_security_time ON security_logs(recorded_at)"
     ]
+    # Execute each index creation statement.
     for index in indexes:
         conn.execute(index)
 
 def create_tables(conn):
     """Create all application tables and performance indexes."""
+    # Create the tables before creating indexes that reference them.
     create_user_table(conn)
     create_consent_table(conn)
     create_preferences_table(conn)

@@ -11,7 +11,9 @@ USERS_FILE = DATA_FOLDER / "users.txt"
 
 def main():
     """Initialise the database and load the project's data."""
-    conn = connect_database()
+
+    # Establish a connection to the SQLite database.
+    conn = connect_database()  
 
     try:
         create_tables(conn)
@@ -22,8 +24,8 @@ def main():
         else:
             print(f"Earthquake CSV file was not found.")
 
+        # Migrate existing user accounts from the text file into SQLite.
         users = DatabaseUserRepository(conn)
-
         migrated_count = users.migrate_users_file(USERS_FILE)
         print(f"User accounts migrated: {migrated_count}")
 
@@ -36,7 +38,7 @@ def main():
         print(f"Database initialisation failed: {error}")
 
     finally:
-        conn.close()
+        conn.close() # Close the database connection, even if an error occurs.
 
 
 if __name__ == "__main__":
