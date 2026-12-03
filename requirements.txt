@@ -1,0 +1,8 @@
+streamlit
+pandas
+bcrypt
+requests
+python-dotenv
+Pillow
+plotly
+argostranslate
