@@ -6,5 +6,6 @@ __pycache__/
 .env
 DATA/app.db
 DATA/users.txt
+DATA/profiles/
 .streamlit/secrets.toml
 practice/
