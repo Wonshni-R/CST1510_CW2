@@ -1,10 +1,6 @@
-from db import connect_database
-from records import (
-    RecordRepository,
-    BookmarkRepository,
-    RecentlyViewedRepository,
-)
-from users import (
+from app_model.db import connect_database
+from app_model.records import RecordRepository, BookmarkRepository, RecentlyViewedRepository
+from app_model.users import (
     DatabaseUserRepository,
     DatabaseUserAdapter,
     FeedbackRepository,
@@ -12,9 +8,10 @@ from users import (
     ActivityLogRepository,
     SecurityLogRepository
 )
+import sqlite3
 
 
-conn = connect_database()
+conn = sqlite3.connect("/tmp/PULSE_CW2_CRUD_DEMO.db")
 
 
 try:
