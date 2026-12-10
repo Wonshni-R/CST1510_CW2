@@ -6,3 +6,7 @@ python-dotenv
 Pillow
 plotly
 argostranslate
+openai
+pytest
+numpy
+reportlab
