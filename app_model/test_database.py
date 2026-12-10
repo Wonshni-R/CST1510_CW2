@@ -27,19 +27,22 @@ try:
 
     # 1. Bookmarks
     bookmarks = BookmarkRepository(conn)
-    bookmarks.add(user_id, "TEST-001")
-    print("1. Bookmark:", len(bookmarks.get_all(user_id)) > 0)
-    bookmarks.remove(user_id, "TEST-001")
+
+    bookmarks.create_bookmark(user_id, "TEST-001")
+    print("1. Create bookmark:", len(bookmarks.read_bookmarks(user_id)) > 0)
+    updated = bookmarks.update_bookmark(user_id, "TEST-001", "TEST-003")
+    print("2. Update bookmark:", updated)
+    bookmarks.delete_bookmark(user_id, "TEST-003")
+    print("3. Delete bookmark: completed")
 
 
     # 2. Recently viewed
     recent = RecentlyViewedRepository(conn)
-    recent.add(user_id, "TEST-002")
-    print("2. Recently viewed:", len(recent.get_all(user_id)) > 0)
-    conn.execute(
-        "DELETE FROM recently_viewed WHERE user_id = ?",
-        (user_id,)
-    )
+
+    recent.create_recently_viewed(user_id, "TEST-002")
+    print("4. Recently viewed:",len(recent.read_recently_viewed(user_id)) > 0)
+    conn.execute("DELETE FROM recently_viewed WHERE user_id = ?",(user_id,))
+
     conn.commit()
 
 
@@ -161,7 +164,7 @@ try:
         )
         conn.commit()
 
-    records.add_record(test_record)
+    records.create_record(test_record)
 
     test_row_id = conn.execute(
         "SELECT last_insert_rowid()"
