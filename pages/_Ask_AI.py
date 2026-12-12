@@ -11,6 +11,7 @@ import os
 import subprocess
 import tempfile
 import wave
+import shutil
 
 import numpy as np
 import pandas as pd
@@ -129,32 +130,49 @@ class AIAudioManager:
 
     @staticmethod
     def generate_speech(text):
-        """Create WAV speech with macOS say/afconvert; always clean temporary files."""
+        """Generate WAV speech on macOS or Linux and clean temporary files."""
         if not text or not text.strip():
             raise ValueError("There is no text to read.")
 
-        aiff_path = wav_path = None
+        wav_path = None
+        aiff_path = None
+
         try:
-            with tempfile.NamedTemporaryFile(suffix=".aiff", delete=False) as file:
-                aiff_path = file.name
             with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as file:
                 wav_path = file.name
 
-            subprocess.run(
-                ["say", "-o", aiff_path, text],
-                check=True, capture_output=True, text=True
-            )
-            subprocess.run(
-                ["afconvert", aiff_path, wav_path, "-f", "WAVE", "-d", "LEI16"],
-                check=True, capture_output=True, text=True
-            )
+            # Use the native macOS speech engine.
+            if shutil.which("say") and shutil.which("afconvert"):
+                with tempfile.NamedTemporaryFile(suffix=".aiff", delete=False) as file:
+                    aiff_path = file.name
+
+                subprocess.run(
+                    ["say", "-o", aiff_path, text],
+                    check=True, capture_output=True, text=True
+                )
+
+                subprocess.run(
+                    ["afconvert", aiff_path, wav_path, "-f", "WAVE", "-d", "LEI16"],
+                    check=True, capture_output=True, text=True
+                )
+
+            # Use eSpeak NG on Linux (Streamlit Community Cloud).
+            elif shutil.which("espeak-ng"):
+                subprocess.run(
+                    ["espeak-ng", "-w", wav_path, text],
+                    check=True, capture_output=True, text=True
+                )
+
+            else:
+                raise RuntimeError("No supported speech engine is installed.")
+
             with open(wav_path, "rb") as audio_file:
                 return audio_file.read()
+
         finally:
             for path in (aiff_path, wav_path):
                 if path and os.path.exists(path):
                     os.remove(path)
-
 
 class AskAIPage:
     """Render and manage the PULSE AI experience."""
