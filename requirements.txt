@@ -13,3 +13,4 @@ numpy
 reportlab
 pyttsx3
 scikit-learn==1.10.0
+edge-tts
