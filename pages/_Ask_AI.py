@@ -478,91 +478,91 @@ class AskAIPage:
             )
 
 
-def display_history(self):
-    """Render saved chat messages with response and feedback controls."""
-    for index, message in enumerate(st.session_state.ai_history):
-        role = message["role"]
+    def display_history(self):
+        """Render saved chat messages with response and feedback controls."""
+        for index, message in enumerate(st.session_state.ai_history):
+            role = message["role"]
 
-        if role not in ("user", "assistant"):
-            continue
-
-        with st.chat_message(role):
-            st.markdown(message["content"])
-
-            if role != "assistant":
+            if role not in ("user", "assistant"):
                 continue
 
-            col1, col2, col3 = st.columns([1, 1, 4])
+            with st.chat_message(role):
+                st.markdown(message["content"])
 
-            with col1:
-                if st.button(
-                    self.T("Copy response"),
-                    key=f"ai_copy_{index}"
-                ):
-                    st.code(message["content"])
+                if role != "assistant":
+                    continue
 
-            with col2:
-                if st.button(
-                    self.T("Read aloud"),
-                    key=f"ai_read_{index}"
-                ):
-                    try:
-                        with st.spinner(
-                            self.T("Generating speech...")
-                        ):
-                            audio, audio_format = (
-                                AIAudioManager.generate_speech(
-                                    message["content"]
+                col1, col2, col3 = st.columns([1, 1, 4])
+
+                with col1:
+                    if st.button(
+                        self.T("Copy response"),
+                        key=f"ai_copy_{index}"
+                    ):
+                        st.code(message["content"])
+
+                with col2:
+                    if st.button(
+                        self.T("Read aloud"),
+                        key=f"ai_read_{index}"
+                    ):
+                        try:
+                            with st.spinner(
+                                self.T("Generating speech...")
+                            ):
+                                audio, audio_format = (
+                                    AIAudioManager.generate_speech(
+                                        message["content"]
+                                    )
                                 )
+
+                                st.session_state.ai_read_audio = audio
+                                st.session_state.ai_read_audio_format = audio_format
+
+                        except Exception as error:
+                            st.error(
+                                f"{self.T('Speech generation failed:')} {error}"
                             )
 
-                            st.session_state.ai_read_audio = audio
-                            st.session_state.ai_read_audio_format = audio_format
+                with col3:
+                    if index == len(st.session_state.ai_history) - 1:
+                        if st.button(
+                            self.T("Regenerate a response"),
+                            key=f"ai_regenerate_{index}"
+                        ):
+                            self.regenerate_response()
+                            st.rerun()
 
-                    except Exception as error:
-                        st.error(
-                            f"{self.T('Speech generation failed:')} {error}"
-                        )
+                feedback = st.session_state.ai_feedback.get(index)
 
-            with col3:
-                if index == len(st.session_state.ai_history) - 1:
-                    if st.button(
-                        self.T("Regenerate a response"),
-                        key=f"ai_regenerate_{index}"
-                    ):
-                        self.regenerate_response()
-                        st.rerun()
+                col1, col2 = st.columns(2)
 
-            feedback = st.session_state.ai_feedback.get(index)
+                with col1:
+                    if st.button("👍", key=f"ai_like_{index}"):
+                        st.session_state.ai_feedback[index] = "positive"
 
-            col1, col2 = st.columns(2)
+                with col2:
+                    if st.button("👎", key=f"ai_dislike_{index}"):
+                        st.session_state.ai_feedback[index] = "negative"
 
-            with col1:
-                if st.button("👍", key=f"ai_like_{index}"):
-                    st.session_state.ai_feedback[index] = "positive"
+                if feedback:
+                    st.caption(
+                        self.T("Thank you for your feedback.")
+                    )
 
-            with col2:
-                if st.button("👎", key=f"ai_dislike_{index}"):
-                    st.session_state.ai_feedback[index] = "negative"
+        # Play the generated audio using its actual format.
+        if st.session_state.ai_read_audio:
+            st.audio(
+                st.session_state.ai_read_audio,
+                format=st.session_state.ai_read_audio_format
+            )
 
-            if feedback:
-                st.caption(
-                    self.T("Thank you for your feedback.")
-                )
-
-    # Play the generated audio using its actual format.
-    if st.session_state.ai_read_audio:
-        st.audio(
-            st.session_state.ai_read_audio,
-            format=st.session_state.ai_read_audio_format
-        )
-
-        if st.button(
-            self.T("⏹ Stop reading"),
-            key="ai_stop_reading"
-        ):
-            st.session_state.ai_read_audio = None
-            st.rerun()
+            if st.button(
+                self.T("⏹ Stop reading"),
+                key="ai_stop_reading"
+            ):
+                st.session_state.ai_read_audio = None
+                st.rerun()
 
 
     def display_chat(self):
