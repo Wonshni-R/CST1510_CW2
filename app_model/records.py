@@ -72,26 +72,40 @@ class RecordRepository:
         self.conn.commit()
         return cursor.rowcount > 0
 
+
+
     def load_csv(self, csv_path):
         """Load earthquake records from a CSV file into SQLite."""
         path = Path(csv_path)
 
         if not path.is_file():
             raise FileNotFoundError(f"CSV file not found: {path}")
-        
+
         dataframe = pd.read_csv(path)
 
         if dataframe.empty:
             raise ValueError("The CSV file contains no earthquake records.")
 
-        # Replace the records table with the newly imported csv data.
+        # Check whether the records table already exists.
+        table_exists = self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (TABLE,)
+        ).fetchone()
+
+        # Create the table only when it does not already exist.
+        if table_exists:
+            return 0
+
         dataframe.to_sql(
             TABLE,
             self.conn,
-            if_exists="replace",
+            if_exists="fail",
             index=False
         )
+
         return len(dataframe)
+
+
 
     def get_columns(self):
         """Retrieve the column names from the table."""
