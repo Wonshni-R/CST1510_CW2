@@ -5,8 +5,11 @@ requests
 python-dotenv
 Pillow
 plotly
+matplotlib
 argostranslate
 openai
 pytest
 numpy
 reportlab
+pyttsx3
+scikit-learn==1.10.0
