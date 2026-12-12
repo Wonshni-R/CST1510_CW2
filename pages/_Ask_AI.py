@@ -12,6 +12,8 @@ import subprocess
 import tempfile
 import wave
 import shutil
+import asyncio
+import edge_tts
 
 import numpy as np
 import pandas as pd
@@ -108,14 +110,16 @@ class AI_HistoryRepository:
 
 
 class AIAudioManager:
-    """Handle Groq transcription and native macOS speech generation."""
+    """Handle Groq transcription and cross-platform neural speech generation."""
 
     TRANSCRIPTION_MODEL = "whisper-large-v3-turbo"
 
     @staticmethod
     def transcribe(audio_file, api_key):
+        """Convert a voice recording into text using Groq Whisper."""
         if audio_file is None:
             raise ValueError("No recording was provided.")
+
         client = make_client(api_key)
         result = client.audio.transcriptions.create(
             model=AIAudioManager.TRANSCRIPTION_MODEL,
@@ -130,21 +134,24 @@ class AIAudioManager:
 
     @staticmethod
     def generate_speech(text):
-        """Generate WAV speech on macOS or Linux and clean temporary files."""
+        """Generate speech using macOS or Microsoft Edge Neural TTS."""
         if not text or not text.strip():
             raise ValueError("There is no text to read.")
 
-        wav_path = None
-        aiff_path = None
+        # Use the native speech engine on macOS.
+        if shutil.which("say") and shutil.which("afconvert"):
+            aiff_path = wav_path = None
 
-        try:
-            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as file:
-                wav_path = file.name
-
-            # Use the native macOS speech engine.
-            if shutil.which("say") and shutil.which("afconvert"):
-                with tempfile.NamedTemporaryFile(suffix=".aiff", delete=False) as file:
+            try:
+                with tempfile.NamedTemporaryFile(
+                    suffix=".aiff", delete=False
+                ) as file:
                     aiff_path = file.name
+
+                with tempfile.NamedTemporaryFile(
+                    suffix=".wav", delete=False
+                ) as file:
+                    wav_path = file.name
 
                 subprocess.run(
                     ["say", "-o", aiff_path, text],
@@ -152,27 +159,45 @@ class AIAudioManager:
                 )
 
                 subprocess.run(
-                    ["afconvert", aiff_path, wav_path, "-f", "WAVE", "-d", "LEI16"],
+                    [
+                        "afconvert", aiff_path, wav_path,
+                        "-f", "WAVE", "-d", "LEI16"
+                    ],
                     check=True, capture_output=True, text=True
                 )
 
-            # Use eSpeak NG on Linux (Streamlit Community Cloud).
-            elif shutil.which("espeak-ng"):
-                subprocess.run(
-                    ["espeak-ng", "-w", wav_path, text],
-                    check=True, capture_output=True, text=True
+                with open(wav_path, "rb") as audio_file:
+                    return audio_file.read(), "audio/wav"
+
+            finally:
+                for path in (aiff_path, wav_path):
+                    if path and os.path.exists(path):
+                        os.remove(path)
+
+        # Use Microsoft's neural voice on Streamlit Cloud.
+        async def generate_audio():
+
+            communicate = edge_tts.Communicate(
+                text,
+                voice="en-US-AriaNeural",
+                rate="+0%",
+                pitch="+0Hz"
+            )
+
+            audio = bytearray()
+
+            async for chunk in communicate.stream():
+                if chunk["type"] == "audio":
+                    audio.extend(chunk["data"])
+
+            if not audio:
+                raise RuntimeError(
+                    "Neural speech generation returned no audio."
                 )
 
-            else:
-                raise RuntimeError("No supported speech engine is installed.")
+            return bytes(audio)
 
-            with open(wav_path, "rb") as audio_file:
-                return audio_file.read()
-
-        finally:
-            for path in (aiff_path, wav_path):
-                if path and os.path.exists(path):
-                    os.remove(path)
+        return asyncio.run(generate_audio()), "audio/mpeg"
 
 class AskAIPage:
     """Render and manage the PULSE AI experience."""
@@ -213,6 +238,7 @@ class AskAIPage:
             "ai_pending_question": None, "ai_briefing": None,
             "ai_interaction_mode": "Chat", "ai_voice_turn": 0,
             "ai_transcript": "", "ai_read_audio": None,
+            "ai_read_audio_format": "audio/wav",
             "ai_seismic_audio": None, "ai_seismic_interpretation": None,
             "ai_earth_signature": None, "seismic_dna_image": None,
             "seismic_dna_matches": None, "seismic_dna_selected": None,
@@ -339,11 +365,13 @@ class AskAIPage:
 
                 if st.session_state.ai_interaction_mode == "Voice":
                     try:
-                        st.session_state.ai_read_audio = (
-                            AIAudioManager.generate_speech(response)
-                        )
+                        audio, audio_format = AIAudioManager.generate_speech(response)
+                        st.session_state.ai_read_audio = audio
+                        st.session_state.ai_read_audio_format = audio_format
+
                     except Exception as error:
                         st.warning(f"{self.T('Speech generation failed:')} {error}")
+                        
             except Exception as error:
                 if st.session_state.ai_history[-1]["role"] == "user":
                     st.session_state.ai_history.pop()
@@ -449,54 +477,93 @@ class AskAIPage:
                 f"{self.T('Last transcription:')} {st.session_state.ai_transcript}"
             )
 
-    def display_history(self):
-        """Render saved chat messages with response and feedback controls."""
-        for index, message in enumerate(st.session_state.ai_history):
-            role = message["role"]
-            if role not in ("user", "assistant"):
+
+def display_history(self):
+    """Render saved chat messages with response and feedback controls."""
+    for index, message in enumerate(st.session_state.ai_history):
+        role = message["role"]
+
+        if role not in ("user", "assistant"):
+            continue
+
+        with st.chat_message(role):
+            st.markdown(message["content"])
+
+            if role != "assistant":
                 continue
 
-            with st.chat_message(role):
-                st.markdown(message["content"])
-                if role != "assistant":
-                    continue
+            col1, col2, col3 = st.columns([1, 1, 4])
 
-                col1, col2, col3 = st.columns([1, 1, 4])
-                with col1:
-                    if st.button(self.T("Copy response"), key=f"ai_copy_{index}"):
-                        st.code(message["content"])
-                with col2:
-                    if st.button(self.T("Read aloud"), key=f"ai_read_{index}"):
-                        try:
-                            with st.spinner(self.T("Generating speech...")):
-                                st.session_state.ai_read_audio = (
-                                    AIAudioManager.generate_speech(message["content"])
+            with col1:
+                if st.button(
+                    self.T("Copy response"),
+                    key=f"ai_copy_{index}"
+                ):
+                    st.code(message["content"])
+
+            with col2:
+                if st.button(
+                    self.T("Read aloud"),
+                    key=f"ai_read_{index}"
+                ):
+                    try:
+                        with st.spinner(
+                            self.T("Generating speech...")
+                        ):
+                            audio, audio_format = (
+                                AIAudioManager.generate_speech(
+                                    message["content"]
                                 )
-                        except Exception as error:
-                            st.error(f"{self.T('Speech generation failed:')} {error}")
-                with col3:
-                    if index == len(st.session_state.ai_history) - 1:
-                        if st.button(self.T("Regenerate a response"),
-                                     key=f"ai_regenerate_{index}"):
-                            self.regenerate_response()
-                            st.rerun()
+                            )
 
-                feedback = st.session_state.ai_feedback.get(index)
-                col1, col2 = st.columns(2)
-                with col1:
-                    if st.button("👍", key=f"ai_like_{index}"):
-                        st.session_state.ai_feedback[index] = "positive"
-                with col2:
-                    if st.button("👎", key=f"ai_dislike_{index}"):
-                        st.session_state.ai_feedback[index] = "negative"
-                if feedback:
-                    st.caption(self.T("Thank you for your feedback."))
+                            st.session_state.ai_read_audio = audio
+                            st.session_state.ai_read_audio_format = audio_format
 
-        if st.session_state.ai_read_audio:
-            st.audio(st.session_state.ai_read_audio, format="audio/wav")
-            if st.button(self.T("⏹ Stop reading"), key="ai_stop_reading"):
-                st.session_state.ai_read_audio = None
-                st.rerun()
+                    except Exception as error:
+                        st.error(
+                            f"{self.T('Speech generation failed:')} {error}"
+                        )
+
+            with col3:
+                if index == len(st.session_state.ai_history) - 1:
+                    if st.button(
+                        self.T("Regenerate a response"),
+                        key=f"ai_regenerate_{index}"
+                    ):
+                        self.regenerate_response()
+                        st.rerun()
+
+            feedback = st.session_state.ai_feedback.get(index)
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+                if st.button("👍", key=f"ai_like_{index}"):
+                    st.session_state.ai_feedback[index] = "positive"
+
+            with col2:
+                if st.button("👎", key=f"ai_dislike_{index}"):
+                    st.session_state.ai_feedback[index] = "negative"
+
+            if feedback:
+                st.caption(
+                    self.T("Thank you for your feedback.")
+                )
+
+    # Play the generated audio using its actual format.
+    if st.session_state.ai_read_audio:
+        st.audio(
+            st.session_state.ai_read_audio,
+            format=st.session_state.ai_read_audio_format
+        )
+
+        if st.button(
+            self.T("⏹ Stop reading"),
+            key="ai_stop_reading"
+        ):
+            st.session_state.ai_read_audio = None
+            st.rerun()
+
 
     def display_chat(self):
         """Render chat/voice mode while preserving translated labels."""
