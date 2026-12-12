@@ -609,6 +609,26 @@ class PulseApplication:
             conn.execute("PRAGMA foreign_keys = ON")
             create_tables(conn)
 
+                        # Restore administrator access for the configured account.
+            try:
+                admin_username = st.secrets.get(
+                    "ADMIN_BOOTSTRAP_USERNAME", ""
+                ).strip()
+
+                if admin_username:
+                    conn.execute(
+                        """
+                        UPDATE users
+                        SET role = 'admin'
+                        WHERE username = ? COLLATE NOCASE
+                        """,
+                        (admin_username,)
+                    )
+                    conn.commit()
+
+            except Exception:
+                pass
+
             # Retrieve the names of all existing database tables.
             existing_tables = {
                 row[0]
