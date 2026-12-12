@@ -1253,7 +1253,7 @@ and resolve the issue.
         for term, definition in glossary.items():
             with st.expander(tr(term)):
                 st.write(tr(definition))
-
+    
     def display_help_centre(self):
         """Display guidance for using the main PULSE features."""
 
@@ -1261,33 +1261,71 @@ and resolve the issue.
         st.header(tr("PULSE Help Centre"))
         st.write(tr("Need help using PULSE?"))
 
-        # Organise application guidance into sections; each section explains how to use a particular part of PULSE.
+        # Organise application guidance into sections.
         help_sections = {
-            "Using the Dashboard": """
+"Using the Dashboard": """
 The Earthquake Dashboard presents an overview of recorded seismic activity through interactive maps, charts and statistical summaries.
 
 Use the time horizon filter to explore different periods, examine the magnitude and depth distributions, and follow earthquake activity through the timelines. The written interpretations beneath the visualisations provide additional context to help you understand the displayed patterns.
 """,
-            "Exploring Earthquake Data": """
+        "Exploring Earthquake Data": """
 The Earthquake Data page allows you to examine individual earthquake records and explore the available information in more detail.
 
 Use the search field to find specific records, apply magnitude filters to narrow your results, and sort the displayed information according to your preferred column. You can also download filtered records as a CSV file or bookmark earthquakes for future reference.
 """,
-            "Managing Your Account": """
+        "Managing Your Account": """
 The Account Centre brings together your personal information, application preferences and account-related features.
 
 Use the Profile section to manage your account details and security settings. The Preferences section allows you to customise your language, minimum earthquake magnitude and preferred regions. You can also manage bookmarks, submit public reviews and access additional information through the FAQ and Glossary.
 """,
-            "Reporting a Problem": """
+"Reporting a Problem": """
 If you encounter a problem while using PULSE, try refreshing the application and checking your internet connection or selected filters.
 
-If the issue continues, submit feedback through the available feedback functionality. Include a description of the problem and the steps that led to it so that it can be investigated more effectively.
+If the issue continues, submit an issue report below. Include a description of the problem and the steps that led to it so that it can be investigated more effectively.
 """
         }
 
         for heading, description in help_sections.items():
             with st.expander(tr(heading)):
                 st.write(tr(description))
+
+        # Allow users to submit technical issues to the administration team.
+        st.divider()
+        st.subheader(tr("Report an Issue"))
+        st.write(tr("Encountered a problem? Let us know so we can investigate it."))
+
+        with st.form("report_issue_form", clear_on_submit=True):
+            issue_type = st.selectbox(
+                tr("Issue category"),
+                [
+                    "Bug / Technical issue",
+                    "Incorrect earthquake data",
+                    "AI feature issue",
+                    "Login / Account issue",
+                    "Other"
+                ]
+            )
+            description = st.text_area(
+                tr("Describe the issue"),
+                placeholder=tr("Explain what happened and what you expected...")
+            )
+            submitted = st.form_submit_button(tr("Submit issue report"))
+
+        if submitted:
+            if not description.strip():
+                st.error(tr("Please describe the issue."))
+            elif len(description.strip()) > 3000:
+                st.error(tr("Your description cannot exceed 3000 characters."))
+            else:
+                self.conn.execute(
+                    """
+                    INSERT INTO feedback (user_id, category, rating, message)
+                    VALUES (?, 'bug_report', NULL, ?)
+                    """,
+                    (self.user_id, f"{issue_type}: {description.strip()}")
+                )
+                self.conn.commit()
+                st.success(tr("Your issue report has been submitted successfully."))
 
     def display_about(self):
         """Display information about PULSE and its mission."""
@@ -1342,15 +1380,22 @@ class AdminPanel:
 
         self.tr = TranslationManager.translate
 
+    
     def display(self):
-        """Display the administration panel and its four sections."""
+        """Display the administration panel and its five sections."""
 
         tr = self.tr
         st.header(tr("Administration Panel"))
         st.divider()
 
-        # Divide administrative functionality into four separate sections.
-        admin_tabs = st.tabs([tr("Overview"), tr("Users"), tr("Activity"), tr("Security")])
+        # Divide administrative functionality into five separate sections.
+        admin_tabs = st.tabs([
+            tr("Overview"),
+            tr("Users"),
+            tr("Activity"),
+            tr("Security"),
+            tr("Reported Issues")
+        ])
 
         with admin_tabs[0]:
             self.display_overview()
@@ -1363,6 +1408,9 @@ class AdminPanel:
 
         with admin_tabs[3]:
             self.display_security()
+
+        with admin_tabs[4]:
+            self.display_issues()
 
     def display_overview(self):
         """Display account totals and public review rating statistics."""
@@ -1502,6 +1550,42 @@ class AdminPanel:
 
         else:
             st.dataframe(security, use_container_width=True, hide_index=True)
+
+    def display_issues(self):
+        """Allow administrators to inspect user-reported issues."""
+
+        tr = self.tr
+        st.subheader(tr("Reported Issues"))
+
+        # Retrieve submitted issue reports with their corresponding usernames.
+        issues = pd.read_sql_query("""
+            SELECT
+                f.feedback_id,
+                u.username,
+                f.message,
+                f.submitted_at
+            FROM feedback f
+            LEFT JOIN users u ON f.user_id = u.user_id
+            WHERE f.category = 'bug_report'
+            ORDER BY f.submitted_at DESC
+        """, self.conn)
+
+        st.metric(tr("Total reported issues"), len(issues))
+
+        if issues.empty:
+            st.info(tr("No issues have been reported yet."))
+
+        else:
+            for _, issue in issues.iterrows():
+                with st.expander(
+                    f"{issue['username'] or 'PULSE user'} – "
+                    f"{issue['submitted_at']}"
+                ):
+                    st.write(issue["message"])
+                    st.caption(
+                        f"{tr('Report ID')}: {issue['feedback_id']}"
+                    )
+
 
 
 if __name__ == "__main__":
