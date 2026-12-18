@@ -1,4 +1,5 @@
 from app_model.db import connect_database
+from app_model.schema import create_tables
 from app_model.records import RecordRepository, BookmarkRepository, RecentlyViewedRepository
 from app_model.users import (
     DatabaseUserRepository,
@@ -8,19 +9,29 @@ from app_model.users import (
     ActivityLogRepository,
     SecurityLogRepository
 )
-import sqlite3
+from pathlib import Path
 
+conn = connect_database(Path("/tmp/PULSE_CW2_CRUD_DEMO.db"))
+create_tables(conn)
 
-conn = sqlite3.connect("/tmp/PULSE_CW2_CRUD_DEMO.db")
-
+record_repository = RecordRepository(conn)
+record_repository.load_csv("DATA/raw.csv")
 
 try:
+    conn.execute("""
+        INSERT OR IGNORE INTO users
+        (username, email, password_hash)
+        VALUES (?, ?, ?)
+    """, ("demo_user", "demo@pulse.test", "test_hash"))
+
+    conn.commit()
+
     user_id = conn.execute(
-        "SELECT user_id FROM users LIMIT 1"
+        "SELECT user_id FROM users WHERE username = ?",
+        ("demo_user",)
     ).fetchone()[0]
 
     print("\nREPOSITORY TESTS")
-
 
     # 1. Bookmarks
     bookmarks = BookmarkRepository(conn)
@@ -111,7 +122,7 @@ try:
     print("7. User preferences:", preferences is not None)
 
 
-    #8. Migrated accounts
+    # 8. Migrated accounts
     accounts = conn.execute(
         "SELECT username, role FROM users ORDER BY username"
     ).fetchall()
@@ -120,26 +131,28 @@ try:
     for account in accounts:
         print(account)
 
-
-    DatabaseUserRepository(conn).update_account_status("hihello", "active")
-    adapter = DatabaseUserAdapter(conn)
-
-    account = adapter.find_by_username("hihello")
-    print("9. Adapter returns four fields:",
-          account is not None and len(account) == 4)
-
-    print("10. Adapter email lookup:",
-          adapter.find_by_email(account[1]) is not None
-          if account else False)
-
-
     repository = DatabaseUserRepository(conn)
     adapter = DatabaseUserAdapter(conn)
 
-    repository.update_account_status("hihello", "inactive")
-    inactive_account = adapter.find_by_username("hihello")
-    print("11. Inactive account blocked:", inactive_account is None)
+    account = repository.find_by_username("demo_user")
 
+    if account:
+        username = account[1]
+        email = account[2]
+
+        adapted_account = adapter.find_by_username(username)
+
+        print("9. Adapter returns four fields:",
+              adapted_account is not None and len(adapted_account) == 4)
+
+        print("10. Adapter email lookup:",
+              adapter.find_by_email(email) is not None)
+
+        repository.update_account_status(username, "inactive")
+        inactive_account = adapter.find_by_username(username)
+
+        print("11. Inactive account blocked:",
+              inactive_account is None)
 
     records = RecordRepository(conn)
 
