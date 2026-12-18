@@ -1,6 +1,7 @@
 
 # PULSE
 **Platform for Understanding and Locating Seismic Events**
+
 *Beneath the surface. Beyond the ordinary.*
 
 
@@ -18,29 +19,43 @@
 
 
 ### Installation
+Clone the repository
 
 ```bash
 git clone https://github.com/Wonshni-R/CST1510_CW2.git
 cd CST1510_CW2
+```
+
 
 ### Create a virtual environment
+```bash
 python3 -m venv venv
 source venv/bin/activate
+```
+
 
 ### Install dependencies
+```bash
 pip install -r requirements.txt
+```
+
 
 ## Configuration
 The `.streamlit/` directory contains:
 - `config.toml` 
 - `secrets.toml` 
 
-Ensure the required credentials are configured in `secrets.toml`.
+Ensure the required credentials are configured in `streamlit/secrets.toml`.
 
 
 ## Running the Application
-Access PULSE through Streamlit:
-[Launch PULSE]: (https://pulse-seismicmonitoring.app)
+Start PULSE using Streamlit:
+```bash
+streamlit run main.py
+```
+
+Alternatively, access the deployed application:
+[Launch PULSE](https://pulse-seismicmonitoring.streamlit.app)
 
 
 ## Project Structure
@@ -79,20 +94,22 @@ CST1510_CW2/
 ├── packages.txt
 ├── README.md
 ├── requirements.txt
+```
 
 
 ## Data Source
-Earthquake data is retrieved from the United States Geological Survey.
+Earthquake data is retrieved from the **United States Geological Survey (USGS)**.
 
-- Format: GeoJSON
-- Service: FDSN Event Web Service
-[USGS API Documentation]: (https://earthquake.usgs.gov/fdsnws/event/1/query)
+- **Format:** GeoJSON
+- **Service:** FDSN Event Web Service
+- **Source:** [USGS Earthquake API Documentation](https://earthquake.usgs.gov/fdsnws/event/1/query)
 
 
 ## Testing
-Automated tsts are included in the `tests/` directory.
-Tests can be discovered and executed using the Testing panel in Visual Studio Code.
+Automated tests are included in the `tests/` directory.
+
+Tests can be discovered and executed using the **Testing** panel in Visual Studio Code.
 
 
 ## Repository
-[GitHub repository link]: (https://github.com/Wonshni-R/CST1510_CW2)
+[View the PULSE GitHub Repository](https://github.com/Wonshni-R/CST1510_CW2)
