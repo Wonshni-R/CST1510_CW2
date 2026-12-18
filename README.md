@@ -65,6 +65,7 @@ CST1510_CW2/
 │   ├── config.toml
 │   └── secrets.toml
 ├── .vscode/
+│   ├── settings.json
 ├── app_model/
 │   ├── __init__.py
 │   ├── ai.py
